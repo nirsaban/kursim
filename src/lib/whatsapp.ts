@@ -19,6 +19,8 @@ export const WA_CMD_KEY = 'wa:cmd';
 export const waStatusKey = (tenantId: string) => `wa:status:${tenantId}`;
 export const waQrKey = (tenantId: string) => `wa:qr:${tenantId}`;
 export const waAuthKey = (tenantId: string) => `wa:auth:${tenantId}`;
+/** All schools now send through the one shared wa-gateway number; its state lives here. */
+export const WA_SHARED_STATUS_KEY = 'wa:status:shared';
 
 export type WaStatus = 'pending' | 'qr' | 'connected' | 'disconnected' | 'logged_out' | 'unknown';
 
@@ -44,9 +46,10 @@ export function normalizeIlPhone(raw: string): string | null {
   return d.length >= 11 && d.length <= 15 ? d : null;
 }
 
-export async function getWhatsappState(tenantId: string): Promise<WaState> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function getWhatsappState(_tenantId: string): Promise<WaState> {
   try {
-    const raw = await getRedis().get(waStatusKey(tenantId));
+    const raw = await getRedis().get(WA_SHARED_STATUS_KEY);
     if (!raw) return { status: 'disconnected', phone: null, connected: false };
     const j = JSON.parse(raw) as { status?: WaStatus; phone?: string | null };
     const status = (j.status ?? 'unknown') as WaStatus;
@@ -56,12 +59,10 @@ export async function getWhatsappState(tenantId: string): Promise<WaState> {
   }
 }
 
-export async function getWhatsappQr(tenantId: string): Promise<string | null> {
-  try {
-    return await getRedis().get(waQrKey(tenantId));
-  } catch {
-    return null;
-  }
+/** No per-school QR any more: the shared number is paired once, at the gateway. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function getWhatsappQr(_tenantId: string): Promise<string | null> {
+  return null;
 }
 
 export async function pushWhatsappCommand(tenantId: string, action: 'connect' | 'logout'): Promise<void> {

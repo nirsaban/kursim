@@ -1,6 +1,12 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # pgvector/pgvector:pg16 = Postgres 16 + the pgvector extension, required
+    # for KnowledgeChunk.embedding. NOTE: this is a Debian/glibc image, while
+    # postgres:16-alpine is musl — on this EXISTING production volume, run
+    # `docker exec kursim-postgres reindexdb -U postgres -a` once right after
+    # the first deploy with this image (glibc/musl collation ordering differs
+    # and can otherwise silently break existing text indexes).
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
@@ -63,8 +69,16 @@ services:
       DATABASE_URL: postgresql://kursim_app:${KURSIM_APP_PASSWORD}@postgres:5432/kursim
       REDIS_URL: redis://redis:6379
       FFMPEG_PATH: /usr/bin/ffmpeg
+      # WhatsApp goes through the shared wa-gateway container (WA_GATEWAY_KEY is in .env)
+      WA_GATEWAY_URL: http://wa-gateway:3000
+      WA_GATEWAY_NUMBER: main
     entrypoint: ["node", "--import", "tsx", "src/worker/course-media-worker.ts"]
-    networks: [internal]
+    # Same volume as `app` — LOCAL-provider lesson videos otherwise don't exist
+    # from the worker's point of view: normalize/transcription jobs were failing
+    # with LESSON_VIDEO_NOT_FOUND while the video sat untouched in the app's copy.
+    volumes:
+      - mediadata:/app/media
+    networks: [internal, wa]
     depends_on:
       postgres:
         condition: service_healthy
@@ -76,6 +90,9 @@ networks:
   proxy:
     external: true
     name: miltech-association-net
+  wa:
+    external: true
+    name: wa-net
 
 volumes:
   pgdata:
